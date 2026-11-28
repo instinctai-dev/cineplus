@@ -2,6 +2,7 @@ build/
 .dart_tool/
 .flutter-plugins*
 android/
+web/
 .vault/
 *.key
 .env
