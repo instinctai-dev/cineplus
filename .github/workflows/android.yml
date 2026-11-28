@@ -1,0 +1,46 @@
+name: Build Android APK
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Create Android runner
+        run: |
+          flutter --version
+          flutter create --platforms=android --project-name cineplus --org dev.cineplus "$RUNNER_TEMP/scaffold"
+          cp -r "$RUNNER_TEMP/scaffold/android" android
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <queries><intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent></queries>\n    <application#' $M
+          sed -i 's#android:label="[^"]*"#android:label="CinePlus"#' $M
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - name: Build APK
+        run: flutter build apk --release --dart-define=TMDB_KEY=${{ secrets.TMDB_KEY }}
+      - name: Rename
+        run: cp build/app/outputs/flutter-apk/app-release.apk CinePlus.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CinePlus-apk
+          path: CinePlus.apk
+      - name: Release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android-latest --yes --cleanup-tag || true
+          gh release create android-latest CinePlus.apk --title "CinePlus APK (latest)" --notes "Debug-signed release APK. Built on CI, not yet tested on a physical device."
